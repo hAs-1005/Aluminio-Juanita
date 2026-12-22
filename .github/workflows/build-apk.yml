@@ -34,8 +34,12 @@ jobs:
           npx cap sync android
           
       - name: Generar iconos de Android
-        run: npx --yes @capacitor/assets generate --android --iconBackgroundColor '#FFFFFF'
-        
+        run: |
+         file assets/icon-only.png
+         npx --yes @capacitor/assets generate --android --iconBackgroundColor '#FFFFFF'
+         ls -la android/app/src/main/res/mipmap-anydpi-v26/
+         ls -la android/app/src/main/res/mipmap-xxxhdpi/
+       
       - name: Aceptar licencias de Android SDK
         run: |
           SDKMANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
