@@ -9,7 +9,7 @@ on:
 jobs:
   build-android:
     runs-on: ubuntu-latest
-
+    
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
@@ -32,7 +32,10 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
-
+          
+      - name: Generar iconos de Android
+        run: npx --yes @capacitor/assets generate --android --iconBackgroundColor '#FFFFFF'
+        
       - name: Aceptar licencias de Android SDK
         run: |
           SDKMANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
