@@ -35,10 +35,10 @@ jobs:
           
       - name: Generar iconos de Android
         run: |
-         file assets/icon-only.png
-         npx --yes @capacitor/assets generate --android --iconBackgroundColor '#FFFFFF'
-         ls -la android/app/src/main/res/mipmap-anydpi-v26/
-         ls -la android/app/src/main/res/mipmap-xxxhdpi/
+          file assets/icon-only.png
+          npx --yes @capacitor/assets generate --android --iconBackgroundColor '#FFFFFF'
+          ls -la android/app/src/main/res/mipmap-anydpi-v26/
+          ls -la android/app/src/main/res/mipmap-xxxhdpi/
        
       - name: Aceptar licencias de Android SDK
         run: |
