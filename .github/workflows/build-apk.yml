@@ -9,7 +9,7 @@ on:
 jobs:
   build-android:
     runs-on: ubuntu-latest
-    
+
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
@@ -32,14 +32,102 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
-          
+
       - name: Generar iconos de Android
         run: |
+          if [ ! -f "assets/icon-only.png" ]; then
+            echo "ERROR: No se encontró assets/icon-only.png"
+            ls -la assets/ || true
+            exit 1
+          fi
           file assets/icon-only.png
-          npx --yes @capacitor/assets generate --android --iconBackgroundColor '#FFFFFF'
-          ls -la android/app/src/main/res/mipmap-anydpi-v26/
-          ls -la android/app/src/main/res/mipmap-xxxhdpi/
-       
+
+          rm -f android/app/src/main/res/mipmap-*/ic_launcher*.webp
+
+          python3 -m venv /tmp/iconenv
+          /tmp/iconenv/bin/pip install --quiet pillow
+          /tmp/iconenv/bin/python - <<'EOF'
+          import os
+          from PIL import Image, ImageDraw, ImageOps
+
+          BG_HEX = "#FFFFFF"
+          src = Image.open("assets/icon-only.png").convert("RGBA")
+          res_dir = "android/app/src/main/res"
+
+          def fit_on_canvas(img, size, scale, bg_color=None):
+              fill = bg_color if bg_color else (0, 0, 0, 0)
+              canvas = Image.new("RGBA", (size, size), fill)
+              target = int(size * scale)
+              resized = ImageOps.contain(img, (target, target), Image.Resampling.LANCZOS)
+              x = (size - resized.width) // 2
+              y = (size - resized.height) // 2
+              canvas.alpha_composite(resized, (x, y))
+              return canvas
+
+          def make_round(canvas):
+              size = canvas.size[0]
+              mask = Image.new("L", canvas.size, 0)
+              draw = ImageDraw.Draw(mask)
+              draw.ellipse((0, 0, size - 1, size - 1), fill=255)
+              out = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+              out.paste(canvas, (0, 0), mask)
+              return out
+
+          legacy = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+          adaptive = {
+              "mipmap-mdpi": 108,
+              "mipmap-hdpi": 162,
+              "mipmap-xhdpi": 216,
+              "mipmap-xxhdpi": 324,
+              "mipmap-xxxhdpi": 432,
+          }
+
+          for folder, size in legacy.items():
+              out_dir = os.path.join(res_dir, folder)
+              os.makedirs(out_dir, exist_ok=True)
+              icon = fit_on_canvas(src, size, 0.90, BG_HEX)
+              icon.save(os.path.join(out_dir, "ic_launcher.png"), "PNG")
+              make_round(icon).save(os.path.join(out_dir, "ic_launcher_round.png"), "PNG")
+
+          for folder, size in adaptive.items():
+              out_dir = os.path.join(res_dir, folder)
+              os.makedirs(out_dir, exist_ok=True)
+              fg = fit_on_canvas(src, size, 0.68, None)
+              fg.save(os.path.join(out_dir, "ic_launcher_foreground.png"), "PNG")
+
+          values_dir = os.path.join(res_dir, "values")
+          os.makedirs(values_dir, exist_ok=True)
+          with open(os.path.join(values_dir, "aj_icon_bg.xml"), "w", encoding="utf-8") as f:
+              f.write('''<?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="aj_icon_bg">''' + BG_HEX + '''</color>
+          </resources>
+          ''')
+
+          anydpi = os.path.join(res_dir, "mipmap-anydpi-v26")
+          os.makedirs(anydpi, exist_ok=True)
+          adaptive_xml = '''<?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/aj_icon_bg"/>
+              <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+          </adaptive-icon>
+          '''
+          for fname in ("ic_launcher.xml", "ic_launcher_round.xml"):
+              with open(os.path.join(anydpi, fname), "w", encoding="utf-8") as f:
+                  f.write(adaptive_xml)
+
+          print("Iconos generados correctamente desde assets/icon-only.png")
+          EOF
+
+          cat android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          grep -i "icon" android/app/src/main/AndroidManifest.xml || true
+
       - name: Aceptar licencias de Android SDK
         run: |
           SDKMANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
